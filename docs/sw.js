@@ -1,10 +1,10 @@
 // Guarda la app para abrirla sin conexión. Siempre intenta primero la red, así las actualizaciones llegan solas.
-const CACHE = 'carga-v1';
+const CACHE = 'carga-v2';
 const FILES = ['./', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'js/app.js', 'js/body.js', 'js/config.js', 'js/data.js', 'js/logic.js', 'js/store.js'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
@@ -14,7 +14,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
-  e.respondWith(fetch(e.request).then((res) => {
+  // no-cache: pregunta siempre si hay versión nueva; GitHub Pages deja reutilizar la vieja por 10 minutos.
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((res) => {
     if (res.ok) {
       const copy = res.clone();
       e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, copy)));
