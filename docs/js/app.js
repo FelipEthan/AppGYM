@@ -62,7 +62,7 @@ function render() {
     `<button data-act="tab" data-id="${id}" ${ui.tab === id ? 'aria-current="page"' : ''}>${icon(d)}<span>${label}</span></button>`).join('');
   paint($app, `
     <header class="top">
-      <span class="brand">Carga</span>
+      <span class="brand">Sthenos</span>
       <button class="who" data-act="settings" data-id="" aria-label="Cuenta y ajustes de ${esc(user.name)}">${esc(user.name)}<span class="avatar" aria-hidden="true">${esc([...user.name][0].toUpperCase())}</span></button>
     </header>
     <nav class="tabs" aria-label="Secciones">${nav}</nav>
@@ -84,7 +84,7 @@ function authView() {
   const signup = authMode === 'signup';
   return `<div class="auth">
     <div class="auth-art">${barbell(['L', 'X', 'V'], 4)}</div>
-    <h1>Carga</h1>
+    <h1>Sthenos</h1>
     <p class="lead">Marca que fuiste al gimnasio y mira qué músculos te faltan esta semana.</p>
     <form id="auth-form" class="stack">
       <label for="name">Usuario</label>
@@ -495,7 +495,7 @@ const ACTIONS = {
   export() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' }));
-    a.download = `carga-${L.today()}.json`;
+    a.download = `sthenos-${L.today()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
@@ -544,7 +544,7 @@ document.addEventListener('change', async ({ target: t }) => {
       if (!raw?.sessions || !raw?.routines) throw new Error();
       sheet.incoming = normalize(raw);
       renderSheet();
-    } catch { toast('Ese archivo no es una copia de Carga.'); }
+    } catch { toast('Ese archivo no es una copia de Sthenos.'); }
   }
 });
 
@@ -572,7 +572,7 @@ function leave(message) {
   if (message) toast(message);
 }
 
-const failed = (e) => paint($app, `<div class="auth"><h1>Carga</h1><p class="lead">${esc(e.message)}</p><button class="primary" id="retry">Reintentar</button></div>`);
+const failed = (e) => paint($app, `<div class="auth"><h1>Sthenos</h1><p class="lead">${esc(e.message)}</p><button class="primary" id="retry">Reintentar</button></div>`);
 
 async function enter(u) {
   const d = new UserData(u.id, {

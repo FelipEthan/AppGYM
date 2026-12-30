@@ -32,6 +32,7 @@ const server = {
 };
 
 /* ---------- Dispositivo ---------- */
+// Prefijo del nombre anterior de la app. No cambiarlo: las cuentas ya guardadas dejarían de verse.
 const K = 'carga:';
 const getJson = (key, fallback) => JSON.parse(localStorage.getItem(K + key) ?? 'null') ?? fallback;
 const setJson = (key, value) => {

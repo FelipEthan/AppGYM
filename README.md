@@ -1,4 +1,4 @@
-# Carga
+# Sthenos
 
 App web para el gimnasio: asistencia, músculos pendientes, rutinas y progreso. Hasta 5 cuentas, cada una con sus propios datos. Funciona en celular, tableta y computador.
 

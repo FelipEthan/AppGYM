@@ -131,7 +131,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     process.exit(1);
   });
   app.listen(port, lan ? '0.0.0.0' : '127.0.0.1', () => {
-    console.log(`Carga está lista:\n  En este equipo:  http://localhost:${port}`);
+    console.log(`Sthenos está lista:\n  En este equipo:  http://localhost:${port}`);
     if (lan) {
       for (const n of Object.values(networkInterfaces()).flat()) {
         if (n.family === 'IPv4' && !n.internal) console.log(`  En tu red wifi:  http://${n.address}:${port}`);
