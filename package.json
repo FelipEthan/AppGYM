@@ -1,0 +1,14 @@
+{
+  "name": "carga-gym",
+  "version": "1.0.0",
+  "description": "Asistencia, rutinas y equilibrio muscular para el gimnasio",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/server.js",
+    "lan": "node server/server.js --lan",
+    "usuarios": "node server/usuarios.js",
+    "test": "node --test"
+  }
+}
