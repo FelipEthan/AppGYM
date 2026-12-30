@@ -1,7 +1,6 @@
 // Cálculos puros: fechas, asistencia y estado muscular. Las fechas son textos AAAA-MM-DD en hora local.
 import { MUSCLES, MUSCLE_IDS, CATALOG, ZONES } from './data.js';
 
-export const FORGOTTEN_DAYS = 7;
 
 /* ---------- Fechas ---------- */
 const utc = (d) => { const [y, m, day] = d.split('-').map(Number); return Date.UTC(y, m - 1, day); };
@@ -93,7 +92,7 @@ export function dayLoad(state, date, index = exerciseIndex(state)) {
 }
 
 // Estado de cada músculo en la fecha `now`:
-// recent (recién trabajado), recovering (en recuperación), ready (listo), forgotten (olvidado).
+// recent (fatigado, aún en descanso), ready (trabajado esta semana y recuperado), pending (falta esta semana).
 export function muscleStatus(state, now) {
   const index = exerciseIndex(state);
   const start = weekStart(now);
@@ -114,10 +113,7 @@ export function muscleStatus(state, now) {
     const lightDays = s.light ? diffDays(now, s.light) : null;
     // Un estímulo ligero solo pide descanso el mismo día.
     s.restLeft = Math.max(0, s.days === null ? 0 : rest - s.days, lightDays === 0 ? 1 : 0);
-    if (s.days !== null && s.days < rest) s.status = s.days === 0 || rest - s.days >= 2 ? 'recent' : 'recovering';
-    else if (lightDays === 0) s.status = 'recovering';
-    else if (s.days === null || s.days >= FORGOTTEN_DAYS) s.status = 'forgotten';
-    else s.status = 'ready';
+    s.status = s.restLeft > 0 ? 'recent' : s.week ? 'ready' : 'pending';
   }
   return out;
 }

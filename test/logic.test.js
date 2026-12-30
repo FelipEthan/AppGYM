@@ -26,20 +26,20 @@ test('fechas: semanas desde el lunes, cambio de año y bisiesto', () => {
   assert.equal(L.today(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
 });
 
-test('estado muscular pasa de recién trabajado a listo y a olvidado', () => {
+test('estado muscular pasa de fatigado a listo y, en otra semana, a pendiente', () => {
   const s = make({ [NOW]: ['press-banca'] });
   const at = (n) => L.muscleStatus(s, L.addDays(NOW, n));
   assert.equal(at(0).pecho.status, 'recent');
-  assert.equal(at(1).pecho.status, 'recovering');
+  assert.equal(at(1).pecho.status, 'recent');
   assert.equal(at(2).pecho.status, 'ready');
-  assert.equal(at(6).pecho.status, 'ready');
-  assert.equal(at(7).pecho.status, 'forgotten');
-  assert.equal(at(0).isquios.status, 'forgotten');
+  assert.equal(at(4).pecho.status, 'ready');
+  assert.equal(at(5).pecho.status, 'pending');
+  assert.equal(at(0).isquios.status, 'pending');
 });
 
 test('un secundario es ligero; dos en el mismo día cuentan como trabajado', () => {
   const one = L.muscleStatus(make({ [NOW]: ['press-banca'] }), NOW).triceps;
-  assert.deepEqual([one.week, one.weekLight, one.status], [false, true, 'recovering']);
+  assert.deepEqual([one.week, one.weekLight, one.status], [false, true, 'recent']);
   const two = L.muscleStatus(make({ [NOW]: ['press-banca', 'press-inclinado'] }), NOW).triceps;
   assert.deepEqual([two.week, two.status], [true, 'recent']);
 });

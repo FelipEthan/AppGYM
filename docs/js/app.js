@@ -20,7 +20,7 @@ const monthName = (ym) => cap(fmt(`${ym}-01`, { month: 'long', year: 'numeric' }
 const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const STATUS = {
-  recent: 'Recién trabajado', recovering: 'En recuperación', ready: 'Listo para entrenar', forgotten: 'Olvidado',
+  recent: 'Fatigado, en descanso', ready: 'Recuperado y listo', pending: 'Falta esta semana',
 };
 const TABS = {
   hoy: ['Hoy', 'M4 12h16M8 6v12M16 6v12'],
@@ -173,7 +173,7 @@ function todayView() {
         : `<button class="primary huge" data-act="checkin" data-id="">Asistí hoy</button>`}
     </section>
     <section class="card">${suggestion(now, s)}</section>
-    <section class="card"><h2>Te falta entrenar esta semana</h2>${missingBlock(now)}</section>
+    <section class="card missing"><h2>Te falta entrenar esta semana</h2>${missingBlock(now)}</section>
     <section class="card cal-card">${calendar(ui.month ?? now.slice(0, 7), now)}</section>`;
 }
 
@@ -215,7 +215,7 @@ function bodyView() {
     <h3>Ejercicios</h3>
     <ul class="plain">${L.allExercises(S()).filter((e) => e.primary === m && !e.archived).map((e) => `<li>${esc(e.name)}</li>`).join('')}</ul>`
     : '<h2>Toca un músculo</h2><p>Verás cuándo lo entrenaste por última vez y qué ejercicios lo trabajan.</p>';
-  const groups = ['forgotten', 'ready', 'recovering', 'recent'].map((k) => {
+  const groups = ['pending', 'ready', 'recent'].map((k) => {
     const ids = MUSCLE_IDS.filter((x) => status[x].status === k);
     return ids.length ? `<div><h3 class="status"><i class="dot st-${k}"></i>${STATUS[k]}</h3><ul class="muscles">${ids.map((x) =>
       `<li><button data-act="muscle" data-id="${x}" aria-pressed="${x === m}"><span>${MUSCLES[x].name}</span><small>${lastText(status[x])}</small></button></li>`).join('')}</ul></div>` : '';
@@ -225,7 +225,7 @@ function bodyView() {
       <p class="key">${Object.entries(STATUS).map(([k, t]) => `<span><i class="dot st-${k}"></i>${t}</span>`).join('')}</p></section>
     <section class="card detail" id="detail" aria-live="polite">${detail}</section>
     <section class="card groups"><h2>Todos los músculos</h2>${groups}
-      <p class="hint">Olvidado significa ${L.FORGOTTEN_DAYS} días o más sin entrenarlo. Un ejercicio cuenta completo para su músculo principal y la mitad para los secundarios.</p></section>`;
+      <p class="hint">El descanso va de 1 a 3 días según el músculo. Un ejercicio cuenta completo para su músculo principal y la mitad para los secundarios.</p></section>`;
 }
 
 /* ---------- Rutinas ---------- */

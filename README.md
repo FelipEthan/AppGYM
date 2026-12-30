@@ -50,7 +50,7 @@ Las primeras 5 personas que entren pueden crear cuenta, así que creen las suyas
 
 - Un ejercicio vale 1 para su músculo principal y 0,5 para los secundarios. Un músculo cuenta como trabajado ese día al llegar a 1.
 - Descanso: 3 días para cuádriceps, isquiotibiales, glúteos y lumbar; 1 para abdomen, oblicuos y antebrazo; 2 para el resto. Se cambia en `docs/js/data.js`.
-- Olvidado: 7 días o más sin trabajarlo.
+- Colores del mapa: carmesí si aún necesita descanso, verde si ya lo trabajaste esta semana y se recuperó, oro si falta esta semana.
 - La semana va de lunes a domingo. La racha cuenta semanas seguidas cumpliendo la meta.
 - «Descuidado»: menos de la mitad del promedio de los músculos principales en 30 días, a partir de 4 sesiones con ejercicios.
 

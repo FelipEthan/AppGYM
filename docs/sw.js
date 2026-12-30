@@ -1,5 +1,5 @@
 // Guarda la app para abrirla sin conexión. Siempre intenta primero la red, así las actualizaciones llegan solas.
-const CACHE = 'carga-v3';
+const CACHE = 'carga-v4';
 const FILES = ['./', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'js/app.js', 'js/body.js', 'js/cloud.js', 'js/config.js', 'js/data.js', 'js/local.js', 'js/logic.js', 'js/store.js'];
 
