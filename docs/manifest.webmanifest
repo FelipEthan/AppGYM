@@ -8,8 +8,51 @@
   "background_color": "#090d16",
   "theme_color": "#090d16",
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "description": "Marca asistencia, arma rutinas y mira qué músculos te faltan esta semana.",
+  "categories": [
+    "fitness",
+    "health",
+    "lifestyle"
+  ],
+  "orientation": "any",
+  "screenshots": [
+    {
+      "src": "captura-hoy.png",
+      "sizes": "824x1784",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Asistencia de la semana y sugerencia del día"
+    },
+    {
+      "src": "captura-cuerpo.png",
+      "sizes": "824x1784",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Mapa muscular"
+    },
+    {
+      "src": "captura-escritorio.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Sthenos en el computador"
+    }
   ]
 }

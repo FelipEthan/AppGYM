@@ -34,7 +34,7 @@ const server = {
 export const auth = MODE === 'server' ? server : cloud;
 
 /* ---------- Estado del usuario ---------- */
-export const emptyState = () => ({ v: 1, goal: 4, sessions: {}, routines: [], custom: [] });
+export const emptyState = () => ({ v: 1, goal: 4, sessions: {}, routines: [], custom: [], badges: {} });
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const strings = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === 'string') : []);
 
@@ -49,6 +49,7 @@ export function normalize(raw) {
         routineId: typeof v.routineId === 'string' ? v.routineId : null,
         routineName: typeof v.routineName === 'string' ? v.routineName : null,
         done: strings(v.done),
+        ...(/^\d{2}:\d{2}$/.test(v.at) && { at: v.at }), // hora en que se marcó, solo si fue el mismo día
       };
     }
   }
@@ -59,6 +60,9 @@ export function normalize(raw) {
     if (isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && typeof c.primary === 'string') {
       s.custom.push({ id: c.id, name: c.name, primary: c.primary, secondary: strings(c.secondary), archived: Boolean(c.archived) });
     }
+  }
+  for (const [id, date] of Object.entries(isObj(raw.badges) ? raw.badges : {})) {
+    if (/^[a-z0-9-]+$/.test(id) && /^\d{4}-\d{2}-\d{2}$/.test(date)) s.badges[id] = date;
   }
   return s;
 }
@@ -85,7 +89,8 @@ export function merge(base, mine, theirs) {
     const before = b?.done ?? [];
     const kept = (id) => !before.includes(id) || (m.done.includes(id) && t.done.includes(id));
     const routine = b && m.routineId === b.routineId ? t : m.routineId ? m : t;
-    return { routineId: routine.routineId, routineName: routine.routineName, done: [...new Set([...t.done, ...m.done])].filter(kept) };
+    const at = [m.at, t.at].filter(Boolean).sort()[0];
+    return { routineId: routine.routineId, routineName: routine.routineName, done: [...new Set([...t.done, ...m.done])].filter(kept), ...(at && { at }) };
   };
   const mergeList = (k) => Object.values(mergeMap(byId(base[k]), byId(mine[k]), byId(theirs[k])));
   return {
@@ -94,6 +99,7 @@ export function merge(base, mine, theirs) {
     sessions: mergeMap(base.sessions, mine.sessions, theirs.sessions, mergeDay),
     routines: mergeList('routines'),
     custom: mergeList('custom'),
+    badges: mergeMap(base.badges, mine.badges, theirs.badges),
   };
 }
 

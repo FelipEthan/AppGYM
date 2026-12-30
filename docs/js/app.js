@@ -2,10 +2,12 @@ import * as L from './logic.js';
 import { MUSCLES, MUSCLE_IDS, ZONES, TEMPLATES } from './data.js';
 import { auth, normalize, UserData, MAX_USERS, oldProfiles, markMoved, skipProfiles } from './store.js';
 import { bodyMap } from './body.js';
+import { BADGES, badgeStats, reviewBadges, medal } from './badges.js';
 
 const isCloud = auth.kind === 'cloud';
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
+const $party = document.getElementById('party');
 const $toast = document.getElementById('toast');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -64,7 +66,7 @@ function render() {
   paint($app, `
     <header class="top">
       <span class="brand">Sthenos</span>
-      <button class="who" data-act="settings" data-id="" aria-label="Cuenta y ajustes de ${esc(user.name)}">${esc(user.name)}<span class="avatar" aria-hidden="true">${esc([...user.name][0].toUpperCase())}</span></button>
+      <button class="who" data-act="profile" data-id="" aria-label="Insignias y ajustes de ${esc(user.name)}">${esc(user.name)}<span class="avatar" aria-hidden="true">${esc([...user.name][0].toUpperCase())}</span></button>
     </header>
     <nav class="tabs" aria-label="Secciones">${nav}</nav>
     <main class="view-${ui.tab}">${{ hoy: todayView, cuerpo: bodyView, rutinas: routinesView, progreso: progressView }[ui.tab]()}</main>`);
@@ -174,7 +176,26 @@ function todayView() {
     </section>
     <section class="card">${suggestion(now, s)}</section>
     <section class="card missing"><h2>Te falta entrenar esta semana</h2>${missingBlock(now)}</section>
+    ${installCard()}
     <section class="card cal-card">${calendar(ui.month ?? now.slice(0, 7), now)}</section>`;
+}
+
+/* ---------- Instalar ---------- */
+let installPrompt = null; // Android y escritorio: el navegador avisa cuando se puede instalar
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const HIDE_INSTALL = 'sthenos:sin-aviso-instalar';
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; if (data) render(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; toast('Sthenos quedó instalada'); if (data) render(); });
+
+const installSteps = () => (installPrompt ? '<button data-act="install" data-id="">Instalar Sthenos</button>'
+  : isIos ? '<ol class="steps"><li>Abre esta página en Safari y toca <strong>Compartir</strong> (el cuadro con una flecha hacia arriba).</li><li>Elige <strong>Agregar a inicio</strong>.</li><li>Toca <strong>Agregar</strong> y abre Sthenos desde el ícono.</li></ol>'
+    : '<p>Abre el menú del navegador y elige <strong>Instalar app</strong> o <strong>Agregar a pantalla de inicio</strong>.</p>');
+
+function installCard() {
+  if (isInstalled() || !(installPrompt || isIos) || localStorage.getItem(HIDE_INSTALL)) return '';
+  return `<aside class="card"><h2>Lleva Sthenos en tu pantalla de inicio</h2><p>Se abre como una app, a pantalla completa y sin conexión.</p>
+    ${installSteps()}<button class="link" data-act="hide-install" data-id="">Ahora no</button></aside>`;
 }
 
 function moveCard() {
@@ -312,7 +333,7 @@ function closeSheet() {
   $sheet.innerHTML = '';
 }
 // Cierre con Escape o «atrás». El evento llega tarde: si ya se abrió otra hoja, no hay que borrarla.
-$sheet.addEventListener('close', () => { if (!$sheet.open) { sheet = null; $sheet.innerHTML = ''; } });
+$sheet.addEventListener('close', () => { if (!$sheet.open) { sheet = null; $sheet.innerHTML = ''; award(); } });
 $sheet.addEventListener('click', (e) => { if (e.target === $sheet && !['routine', 'exercise'].includes(sheet.type)) closeSheet(); });
 
 const checkItem = (e, on) => `<li><label class="check"><input type="checkbox" id="ex-${esc(e.id)}" data-check="${esc(e.id)}" ${on ? 'checked' : ''}><span class="box">${icon(CHECK)}</span><span class="txt"><span class="nm">${esc(e.name)}</span>${tags(e)}</span></label></li>`;
@@ -378,9 +399,26 @@ const SHEETS = {
     '<button class="primary" data-act="e-save" data-id="">Guardar ejercicio</button>');
   },
 
+  profile() {
+    const stats = badgeStats(S());
+    const got = BADGES.filter((b) => S().badges[b.id]);
+    const next = BADGES.filter((b) => !S().badges[b.id]).sort((a, b) => stats[b.stat] / b.target - stats[a.stat] / a.target)[0];
+    const have = (b) => Math.min(stats[b.stat], b.target);
+    return sheetFrame(esc(user.name), `${profileTabs('profile')}
+      <p><strong>${got.length} de ${BADGES.length} insignias.</strong> ${next ? `La más cercana es ${next.name}: ${have(next)} de ${next.target}.` : 'Las tienes todas.'}</p>
+      <ul class="badges">${BADGES.map((b) => {
+        const date = S().badges[b.id];
+        return `<li class="${date ? '' : 'locked'}">${medal(b, Boolean(date))}<strong>${b.name}</strong><small>${b.text}</small>
+          ${date ? `<span class="when">${fmt(date, { day: 'numeric', month: 'short', year: 'numeric' })}</span>`
+            : `<span class="meter"><i style="width:${(have(b) / b.target) * 100}%"></i></span><small>${have(b)} de ${b.target}</small>`}</li>`;
+      }).join('')}</ul>
+      <p class="hint">Madrugador y Nocturno cuentan la hora en que marcas la asistencia, desde esta versión.</p>`);
+  },
+
   settings() {
-    return sheetFrame(esc(user.name), `
+    return sheetFrame(esc(user.name), `${profileTabs('settings')}
       <div class="stack"><label for="goal">Meta semanal</label><select id="goal">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}" ${n === S().goal ? 'selected' : ''}>${plural(n, 'día', 'días')} de 7</option>`).join('')}</select></div>
+      ${isInstalled() ? '' : `<h3>Instalar en este dispositivo</h3>${installSteps()}`}
       <h3>Copia de seguridad</h3>
       <p>${isCloud ? 'Tus datos se guardan en la nube. También puedes descargarlos en un archivo o recuperar una copia anterior.' : 'Descarga tus datos en un archivo o recupera una copia anterior.'}</p>
       <div class="row"><button data-act="export" data-id="">Descargar copia</button><label class="btn" for="import">Recuperar copia</label><input id="import" class="sr" type="file" accept="application/json,.json"></div>
@@ -391,6 +429,9 @@ const SHEETS = {
         <button class="danger" type="submit">Borrar para siempre</button></form></details>`);
   },
 };
+
+const profileTabs = (current) => `<div class="picks two" role="group" aria-label="Sección">${[['profile', 'Insignias'], ['settings', 'Ajustes']].map(([id, label]) =>
+  `<button data-act="${id}" data-id="tab" aria-pressed="${id === current}">${label}</button>`).join('')}</div>`;
 
 function missingText(date) {
   const missing = L.missingThisWeek(S(), date).filter((m) => !MUSCLES[m].minor);
@@ -403,11 +444,64 @@ const blank = () => ({ routineId: null, routineName: null, done: [] });
 
 function mark(date, routineId) {
   const r = S().routines.find((x) => x.id === routineId);
+  const isNew = !session(date);
+  const now = new Date();
+  const at = date === L.today(now) ? now.toTimeString().slice(0, 5) : null;
   data.update((s) => {
-    s.sessions[date] ??= blank();
+    s.sessions[date] ??= { ...blank(), ...(at && { at }) };
     if (r) Object.assign(s.sessions[date], { routineId: r.id, routineName: r.name });
   });
   openDay(date);
+  if (isNew) cheer(date);
+}
+
+/* ---------- Celebraciones ---------- */
+let partyTimer;
+function party(html, kind) {
+  $party.className = kind;
+  $party.innerHTML = html;
+  if (!$party.open) $party.showModal();
+}
+$party.addEventListener('click', (e) => { if ($party.className === 'cheer' || e.target === $party) $party.close(); });
+$party.addEventListener('close', () => { clearTimeout(partyTimer); $party.innerHTML = ''; });
+
+const sparks = (n) => `<span class="sparks" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i style="--a:${(360 / n) * i}deg;--d:${(i % 3) * 60}ms"></i>`).join('')}</span>`;
+
+// Al marcar asistencia: una barra con los discos de la semana sube como en una repetición.
+function cheer(date) {
+  const n = L.weekCount(S(), date);
+  const goal = S().goal;
+  const side = (dir) => Array.from({ length: Math.min(n, 5) }, (_, i) => {
+    const h = 88 - i * 9;
+    return `<rect class="disc${i === Math.min(n, 5) - 1 ? ' last' : ''}" x="${dir < 0 ? 84 - i * 17 - 15 : 216 + i * 17}" y="${50 - h / 2}" width="15" height="${h}" rx="4" style="--from:${dir * 60}px"/>`;
+  }).join('');
+  party(`<div class="stage">${sparks(14)}<svg class="lift" viewBox="0 0 300 100" aria-hidden="true"><rect class="bar" x="0" y="47" width="300" height="6" rx="3"/>${side(-1)}${side(1)}</svg></div>
+    <h2 id="party-title">¡Bien hecho, sigue así!</h2>
+    <p>${n >= goal ? 'Cumpliste tu meta de la semana.' : `Llevas ${n} de ${goal} esta semana.`}</p>`, 'cheer');
+  navigator.vibrate?.(60);
+  partyTimer = setTimeout(() => $party.close(), 2400);
+}
+
+// Revisa las insignias cuando no hay nada abierto encima: al cerrar una hoja y al entrar.
+function award() {
+  if (!data || sheet || $party.open) return;
+  const now = L.today();
+  const { won, undone } = reviewBadges(S(), now);
+  if (!won.length && !undone.length) return;
+  const ids = won.map((b) => b.id);
+  data.update((s) => {
+    for (const id of ids) s.badges[id] ??= now;
+    for (const id of undone) delete s.badges[id];
+  });
+  if (!won.length) return;
+  const one = won.length === 1;
+  party(`<div class="stage">${sparks(20)}<div class="medals n${Math.min(won.length, 4)}">${won.map((b, i) => `<div class="spin" style="--i:${i}">${medal(b)}</div>`).join('')}</div></div>
+    <p class="over">${one ? 'Insignia desbloqueada' : `${won.length} insignias desbloqueadas`}</p>
+    <h2 id="party-title" tabindex="-1">${one ? won[0].name : new Intl.ListFormat('es').format(won.map((b) => b.name))}</h2>
+    ${one ? `<p>${won[0].text}. ¡Hecho!</p>` : ''}
+    <button class="primary" data-act="party-close" data-id="">Seguir</button>
+    <button class="link" data-act="party-badges" data-id="">Ver mis insignias</button>`, 'award');
+  navigator.vibrate?.([60, 80, 120]);
 }
 const setDone = (date, ids, on) => data.update((s) => {
   const x = (s.sessions[date] ??= blank());
@@ -504,7 +598,17 @@ const ACTIONS = {
     toast('Ejercicio borrado');
   },
 
+  profile() { openSheet({ type: 'profile' }); },
   settings() { openSheet({ type: 'settings' }); },
+  'party-close'() { $party.close(); },
+  'party-badges'() { $party.close(); openSheet({ type: 'profile' }); },
+  async install() {
+    const p = installPrompt;
+    installPrompt = null;
+    await p.prompt();
+    render();
+  },
+  'hide-install'() { localStorage.setItem(HIDE_INSTALL, '1'); render(); toast('La opción sigue en tu perfil, en Ajustes'); },
   export() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(S(), null, 1)], { type: 'application/json' }));
@@ -545,6 +649,7 @@ const ACTIONS = {
     markMoved(id);
     render();
     toast('Datos pasados a tu cuenta');
+    award();
   },
   'skip-data'() { skipProfiles(user.id, oldProfiles(user.id).map((p) => p.id)); render(); },
 };
@@ -603,6 +708,7 @@ function leave(message, forget = false) {
   data?.stop({ forget });
   user = data = null;
   if ($sheet.open) closeSheet();
+  if ($party.open) $party.close();
   Object.assign(ui, { tab: 'hoy', month: null, muscle: null, search: '', filter: '', history: 10 });
   authMode = 'login';
   render();
@@ -628,6 +734,9 @@ async function enter(u) {
   }
   data = d; user = u;
   render();
+  // Espera a ponerse al día, para no celebrar de nuevo lo que ya se ganó en otro dispositivo.
+  await d.busy;
+  award();
 }
 
 async function start() {

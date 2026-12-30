@@ -54,7 +54,16 @@ Las primeras 5 personas que entren pueden crear cuenta, así que creen las suyas
 - La semana va de lunes a domingo. La racha cuenta semanas seguidas cumpliendo la meta.
 - «Descuidado»: menos de la mitad del promedio de los músculos principales en 30 días, a partir de 4 sesiones con ejercicios.
 
+- Insignias: se definen en `docs/js/badges.js`. Un «mes» son 4 semanas con la meta cumplida, seguidas o no. La racha de 30 días admite hasta 3 días seguidos de descanso. Lo desbloqueado no se pierde.
+
 Son reglas generales, no una recomendación médica.
+
+## Instalarla como app
+
+- **Android y computador (Chrome o Edge):** toca tu nombre → Ajustes → «Instalar Sthenos».
+- **iPhone (Safari):** Compartir → Agregar a inicio.
+
+Lo hacen posible `docs/manifest.webmanifest` y el service worker `docs/sw.js`. Al publicar cambios en los archivos de la app, sube el número de `CACHE` en `sw.js`.
 
 ## Administrar cuentas (modo servidor)
 

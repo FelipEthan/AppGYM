@@ -90,5 +90,5 @@ test('equilibrio: alerta lo descuidado solo con datos suficientes', () => {
 
 test('normalize descarta datos con forma inesperada', () => {
   const s = normalize({ goal: 99, sessions: { hoy: {}, '2026-01-01': { done: ['a', 3] } }, routines: [null, { id: 'x' }], custom: 'no' });
-  assert.deepEqual(s, { v: 1, goal: 4, sessions: { '2026-01-01': { routineId: null, routineName: null, done: ['a'] } }, routines: [], custom: [] });
+  assert.deepEqual(s, { v: 1, goal: 4, sessions: { '2026-01-01': { routineId: null, routineName: null, done: ['a'] } }, routines: [], custom: [], badges: {} });
 });

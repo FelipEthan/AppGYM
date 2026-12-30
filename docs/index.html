@@ -7,6 +7,8 @@
   <title>Sthenos: tu rutina de gimnasio</title>
   <meta name="description" content="Marca asistencia, arma rutinas y mira qué músculos te faltan esta semana.">
   <meta name="theme-color" content="#090d16">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Sthenos">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -16,6 +18,7 @@
 <body>
   <div id="app"><noscript>Esta app necesita JavaScript.</noscript></div>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="party" aria-labelledby="party-title"></dialog>
   <div id="toast" popover="manual" role="status" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>
 </body>
