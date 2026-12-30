@@ -1,12 +1,11 @@
-// Cuentas y guardado. Hay dos motores con la misma interfaz: servidor (API) y dispositivo (localStorage).
+// Guardado de los datos de cada persona. Hay dos motores con la misma interfaz: la nube y el servidor propio.
 import { MODE } from './config.js';
+import { StoreError, readKey, writeKey, dropKey } from './local.js';
+import { cloud } from './cloud.js';
 
-export const MAX_USERS = 5;
-export class StoreError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
+export { MAX_USERS } from './local.js';
 
-/* ---------- Servidor ---------- */
+/* ---------- Servidor propio ---------- */
 async function call(method, path, body, userId) {
   let res;
   try {
@@ -22,85 +21,20 @@ async function call(method, path, body, userId) {
 }
 
 const server = {
+  kind: 'server',
   me: async () => (await call('GET', 'me')).user,
-  register: async (name, password) => (await call('POST', 'register', { name, password })).user,
-  login: async (name, password) => (await call('POST', 'login', { name, password })).user,
+  register: async ({ name, password }) => (await call('POST', 'register', { name, password })).user,
+  login: async ({ name, password }) => (await call('POST', 'login', { name, password })).user,
   logout: () => call('POST', 'logout', {}),
   getState: (userId) => call('GET', 'state', undefined, userId),
   putState: (userId, rev, state) => call('PUT', 'state', { rev, state }, userId),
   remove: (userId, password) => call('DELETE', 'account', { password }, userId),
 };
 
-/* ---------- Dispositivo ---------- */
-// Prefijo del nombre anterior de la app. No cambiarlo: las cuentas ya guardadas dejarían de verse.
-const K = 'carga:';
-const getJson = (key, fallback) => JSON.parse(localStorage.getItem(K + key) ?? 'null') ?? fallback;
-const setJson = (key, value) => {
-  try { localStorage.setItem(K + key, JSON.stringify(value)); } catch { throw new StoreError(507, 'No queda espacio en este navegador.'); }
-};
-const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-
-async function derive(password, salt) {
-  if (!globalThis.crypto?.subtle) throw new StoreError(400, 'Abre la app con https o desde localhost para poder entrar.');
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 210000 }, key, 256));
-}
-const strip = ({ id, name, createdAt }) => ({ id, name, createdAt });
-const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const activeId = () => getJson('active', null);
-
-const device = {
-  async me() {
-    const u = getJson('users', []).find((x) => x.id === activeId());
-    return u ? strip(u) : null;
-  },
-  async register(name, password) {
-    name = name.trim();
-    if (name.length < 2 || name.length > 30) throw new StoreError(400, 'El nombre debe tener entre 2 y 30 caracteres.');
-    if (password.length < 6) throw new StoreError(400, 'La contraseña debe tener al menos 6 caracteres.');
-    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-    const hash = await derive(password, salt);
-    const users = getJson('users', []);
-    if (users.some((u) => sameName(u.name, name))) throw new StoreError(409, 'Ese nombre ya está en uso. Elige otro.');
-    if (users.length >= MAX_USERS) throw new StoreError(403, `Ya hay ${MAX_USERS} cuentas, que es el máximo.`);
-    const u = { id: hex(crypto.getRandomValues(new Uint8Array(12))), name, createdAt: new Date().toISOString(), salt, hash };
-    setJson('users', [...users, u]);
-    setJson('active', u.id);
-    return strip(u);
-  },
-  async login(name, password) {
-    const u = getJson('users', []).find((x) => sameName(x.name, name));
-    if (!u || (await derive(password, u.salt)) !== u.hash) throw new StoreError(401, 'Usuario o contraseña incorrectos.');
-    setJson('active', u.id);
-    return strip(u);
-  },
-  async logout() { localStorage.removeItem(`${K}active`); },
-  async getState(userId) {
-    if (activeId() !== userId) throw new StoreError(401, 'Tu sesión terminó. Vuelve a entrar.');
-    return getJson(`state:${userId}`, { rev: 0, state: null });
-  },
-  async putState(userId, rev, state) {
-    const current = await this.getState(userId);
-    if (current.rev !== rev) throw new StoreError(409, 'Los datos cambiaron en otra pestaña.');
-    setJson(`state:${userId}`, { rev: rev + 1, state });
-    return { rev: rev + 1 };
-  },
-  async remove(id, password) {
-    const users = getJson('users', []);
-    const u = users.find((x) => x.id === id);
-    if (!u || (await derive(password, u.salt)) !== u.hash) throw new StoreError(403, 'La contraseña no es correcta.');
-    setJson('users', users.filter((x) => x.id !== id));
-    localStorage.removeItem(`${K}state:${id}`);
-    localStorage.removeItem(`${K}active`);
-  },
-};
-
-export const isDevice = MODE !== 'server';
-export const auth = isDevice ? device : server;
+export const auth = MODE === 'server' ? server : cloud;
 
 /* ---------- Estado del usuario ---------- */
-const emptyState = () => ({ v: 1, goal: 4, sessions: {}, routines: [], custom: [] });
+export const emptyState = () => ({ v: 1, goal: 4, sessions: {}, routines: [], custom: [] });
 const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
 const strings = (x) => (Array.isArray(x) ? x.filter((s) => typeof s === 'string') : []);
 
@@ -129,62 +63,136 @@ export function normalize(raw) {
   return s;
 }
 
+
+/* ---------- Unir cambios ---------- */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]));
+
+// Une lo cambiado aquí (mine) con lo cambiado en otro dispositivo (theirs), partiendo de la última versión común (base).
+// Cada día, rutina y ejercicio se compara por separado; si ambos cambiaron lo mismo, gana lo de aquí.
+export function merge(base, mine, theirs) {
+  const pick = (b, m, t) => (same(m, b) ? t : m);
+  const mergeMap = (b, m, t, both = (_, x) => x) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(t), ...Object.keys(m)])) {
+      const changedTwice = m[k] && t[k] && !same(m[k], b[k]) && !same(t[k], b[k]);
+      const v = changedTwice ? both(b[k], m[k], t[k]) : pick(b[k], m[k], t[k]);
+      if (v !== undefined) out[k] = v;
+    }
+    return out;
+  };
+  const mergeDay = (b, m, t) => {
+    const before = b?.done ?? [];
+    const kept = (id) => !before.includes(id) || (m.done.includes(id) && t.done.includes(id));
+    const routine = b && m.routineId === b.routineId ? t : m.routineId ? m : t;
+    return { routineId: routine.routineId, routineName: routine.routineName, done: [...new Set([...t.done, ...m.done])].filter(kept) };
+  };
+  const mergeList = (k) => Object.values(mergeMap(byId(base[k]), byId(mine[k]), byId(theirs[k])));
+  return {
+    v: 1,
+    goal: pick(base.goal, mine.goal, theirs.goal),
+    sessions: mergeMap(base.sessions, mine.sessions, theirs.sessions, mergeDay),
+    routines: mergeList('routines'),
+    custom: mergeList('custom'),
+  };
+}
+
+/* ---------- Datos de la versión anterior ---------- */
+// Antes las cuentas vivían solo en el navegador. Se pueden pasar a la nube; nunca se borran de aquí.
+export function oldProfiles(userId) {
+  if (auth.kind !== 'cloud') return [];
+  const done = [...readKey('moved', []), ...readKey(`skip:${userId}`, [])];
+  return readKey('users', []).filter((u) => !done.includes(u.id))
+    .map((u) => ({ id: u.id, name: u.name, state: normalize(readKey(`state:${u.id}`, {}).state) }))
+    .filter((p) => Object.keys(p.state.sessions).length || p.state.routines.length || p.state.custom.length);
+}
+export const markMoved = (id) => writeKey('moved', [...readKey('moved', []), id]);
+export const skipProfiles = (userId, ids) => writeKey(`skip:${userId}`, [...readKey(`skip:${userId}`, []), ...ids]);
+
+/* ---------- Sincronización ---------- */
 const RETRY_MS = 5000;
 
 export class UserData {
   constructor(userId, { onChange, onError, onPending }) {
     Object.assign(this, { userId, onChange, onError, onPending });
-    this.pending = []; // cambios visibles en pantalla que aún no se han guardado
+    this.cacheKey = `cache:${userId}`;
+    this.dirty = false; // hay cambios en pantalla que aún no están guardados
     this.busy = null;
     this.alive = true;
   }
 
   async load() {
-    const { rev, state } = await auth.getState(this.userId);
-    this.rev = rev;
-    this.state = normalize(state);
-    for (const change of this.pending) change(this.state);
+    const c = auth.cached && readKey(this.cacheKey, null);
+    if (!c) return this.#pull();
+    // Abre al instante con la copia del dispositivo y se pone al día por detrás.
+    Object.assign(this, { rev: c.rev, dirty: c.dirty, base: normalize(c.base), state: normalize(c.state) });
+    this.refresh();
   }
 
-  // Muestra el cambio al instante y lo guarda después. Cada cambio debe poder aplicarse
-  // de nuevo sobre una versión más reciente de los datos (por ejemplo, de otro dispositivo).
+  // Muestra el cambio al instante y lo guarda después.
   update(change) {
     change(this.state);
-    this.pending.push(change);
+    this.dirty = true;
+    this.#cache();
     this.onChange();
     return this.flush();
   }
 
-  flush() {
+  flush() { return this.#run(false); }
+  refresh() { return this.#run(true); }
+
+  // Una operación a la vez, para que una lectura vieja no pise un guardado reciente.
+  #run(pullFirst) {
     clearTimeout(this.timer);
-    this.busy ??= this.#save().finally(() => { this.busy = null; });
+    this.busy ??= this.#sync(pullFirst).finally(() => { this.busy = null; });
     return this.busy;
   }
 
-  async #save() {
-    while (this.alive && this.pending.length) {
-      const count = this.pending.length;
-      try {
-        ({ rev: this.rev } = await auth.putState(this.userId, this.rev, this.state));
-        this.pending.splice(0, count);
-      } catch (e) {
-        if (!this.alive) return;
-        try {
-          if (e.status !== 409) throw e;
-          await this.load();
-          this.onChange();
-        } catch (err) {
-          if (err.status === 401) this.onError(err);
-          else {
-            this.onPending(true, err);
-            this.timer = setTimeout(() => this.flush(), RETRY_MS);
-          }
-          return;
-        }
-      }
+  async #sync(pullFirst) {
+    try {
+      if (pullFirst) { await this.#pull(); if (this.alive) this.onChange(); }
+      while (this.alive && this.dirty) await this.#push();
+      if (this.alive) this.onPending(false);
+    } catch (e) {
+      if (!this.alive) return;
+      if (e.status === 401) return this.onError(e);
+      if (!this.dirty) return; // solo falló la lectura: se sigue con lo que hay en pantalla
+      this.onPending(true, e);
+      this.timer = setTimeout(() => this.flush(), RETRY_MS);
     }
-    if (this.alive) this.onPending(false);
   }
 
-  stop() { this.alive = false; clearTimeout(this.timer); }
+  async #push() {
+    const sent = structuredClone(this.state);
+    this.dirty = false;
+    try {
+      const { rev } = await auth.putState(this.userId, this.rev, sent);
+      Object.assign(this, { rev, base: sent });
+      this.#cache();
+    } catch (e) {
+      this.dirty = true;
+      if (e.status !== 409) throw e;
+      await this.#pull();
+      if (this.alive) this.onChange();
+    }
+  }
+
+  async #pull() {
+    const { rev, state } = await auth.getState(this.userId);
+    const remote = normalize(state);
+    this.state = this.dirty ? merge(this.base, this.state, remote) : structuredClone(remote);
+    Object.assign(this, { rev, base: remote });
+    this.#cache();
+  }
+
+  #cache() {
+    if (!auth.cached || !this.alive) return;
+    try { writeKey(this.cacheKey, { rev: this.rev, dirty: this.dirty, base: this.base, state: this.state }); } catch { /* sin espacio: sigue en memoria */ }
+  }
+
+  stop({ forget = false } = {}) {
+    this.alive = false;
+    clearTimeout(this.timer);
+    if (forget && auth.cached) dropKey(this.cacheKey);
+  }
 }

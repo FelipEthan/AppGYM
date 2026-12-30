@@ -1,8 +1,9 @@
 import * as L from './logic.js';
 import { MUSCLES, MUSCLE_IDS, ZONES, TEMPLATES } from './data.js';
-import { auth, isDevice, normalize, UserData, MAX_USERS } from './store.js';
+import { auth, normalize, UserData, MAX_USERS, oldProfiles, markMoved, skipProfiles } from './store.js';
 import { bodyMap } from './body.js';
 
+const isCloud = auth.kind === 'cloud';
 const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
 const $toast = document.getElementById('toast');
@@ -87,8 +88,10 @@ function authView() {
     <h1>Sthenos</h1>
     <p class="lead">Marca que fuiste al gimnasio y mira qué músculos te faltan esta semana.</p>
     <form id="auth-form" class="stack">
-      <label for="name">Usuario</label>
-      <input id="name" name="name" type="text" autocomplete="username" autocapitalize="none" required minlength="2" maxlength="30">
+      ${signup || !isCloud ? `<label for="name">${isCloud ? 'Nombre' : 'Usuario'}</label>
+      <input id="name" name="name" type="text" autocomplete="${isCloud ? 'nickname' : 'username'}" ${isCloud ? '' : 'autocapitalize="none"'} required minlength="2" maxlength="30">` : ''}
+      ${isCloud ? `<label for="email">Correo</label>
+      <input id="email" name="email" type="email" autocomplete="username" required maxlength="200">` : ''}
       <label for="password">Contraseña</label>
       <input id="password" name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="6" maxlength="200">
       ${signup ? '<p class="hint">Mínimo 6 caracteres.</p>' : ''}
@@ -96,9 +99,9 @@ function authView() {
       <button class="primary" type="submit">${signup ? 'Crear cuenta' : 'Entrar'}</button>
     </form>
     <button class="link" data-act="auth-mode" data-id="">${signup ? 'Ya tengo cuenta' : 'Crear una cuenta'}</button>
-    <p class="hint">${isDevice
-      ? `Las cuentas y los datos se guardan solo en este navegador. Caben ${MAX_USERS} personas por dispositivo.`
-      : `Caben ${MAX_USERS} cuentas. Cada persona ve solo sus propios datos.`}</p>
+    ${isCloud && !signup ? '<button class="link" data-act="reset-password" data-id="">Olvidé mi contraseña</button>' : ''}
+    <p class="hint">${isCloud ? 'Usa la misma cuenta en el celular y en el computador. ' : ''}Caben ${MAX_USERS} cuentas. Cada persona ve solo sus propios datos.</p>
+    ${isCloud && oldProfiles('').length ? '<p class="alert">Las cuentas ahora sirven en todos tus dispositivos, por eso hay que crear una nueva con tu correo. Lo que ya registraste en este navegador sigue aquí y lo podrás pasar al entrar.</p>' : ''}
   </div>`;
 }
 
@@ -162,7 +165,7 @@ function todayView() {
   const week = left > 0 ? `${left === 1 ? 'Te falta 1 día' : `Te faltan ${left} días`} para tu meta de ${S().goal}.` : `Meta de ${plural(S().goal, 'día', 'días')} cumplida.`;
   return `
     <section class="hero${ui.loading ? ' loading' : ''}">
-      <h1>${longDate(now)}</h1>
+      ${moveCard()}<h1>${longDate(now)}</h1>
       ${barbell(letters, S().goal)}
       <p><strong>${letters.length} de ${S().goal} esta semana.</strong> ${week}${streak ? ` Llevas ${plural(streak, 'semana seguida', 'semanas seguidas')} cumpliendo.` : ''}</p>
       ${s ? `<button class="checked" data-act="day" data-id="${now}"><span class="tick">${icon(CHECK)}</span>
@@ -172,6 +175,16 @@ function todayView() {
     <section class="card">${suggestion(now, s)}</section>
     <section class="card"><h2>Te falta entrenar esta semana</h2>${missingBlock(now)}</section>
     <section class="card cal-card">${calendar(ui.month ?? now.slice(0, 7), now)}</section>`;
+}
+
+function moveCard() {
+  const old = oldProfiles(user.id);
+  if (!old.length) return '';
+  return `<div class="card"><h2>Hay datos guardados en este navegador</h2>
+    <p>Son de la versión anterior. Pásalos a tu cuenta para verlos en todos tus dispositivos.</p>
+    <ul class="list">${old.map((p) => `<li><span>${esc(p.name)}<small>${plural(Object.keys(p.state.sessions).length, 'asistencia', 'asistencias')}, ${plural(p.state.routines.length, 'rutina', 'rutinas')}</small></span>
+      <button data-act="move-data" data-id="${esc(p.id)}" aria-label="Pasar los datos de ${esc(p.name)} a mi cuenta">Pasar a mi cuenta</button></li>`).join('')}</ul>
+    <button class="link" data-act="skip-data" data-id="">No son míos</button></div>`;
 }
 
 function suggestion(now, s) {
@@ -369,7 +382,7 @@ const SHEETS = {
     return sheetFrame(esc(user.name), `
       <div class="stack"><label for="goal">Meta semanal</label><select id="goal">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}" ${n === S().goal ? 'selected' : ''}>${plural(n, 'día', 'días')} de 7</option>`).join('')}</select></div>
       <h3>Copia de seguridad</h3>
-      <p>${isDevice ? 'Tus datos viven solo en este navegador. Si lo limpias o cambias de celular, los pierdes: descarga una copia de vez en cuando.' : 'Descarga tus datos en un archivo o recupera una copia anterior.'}</p>
+      <p>${isCloud ? 'Tus datos se guardan en la nube. También puedes descargarlos en un archivo o recuperar una copia anterior.' : 'Descarga tus datos en un archivo o recupera una copia anterior.'}</p>
       <div class="row"><button data-act="export" data-id="">Descargar copia</button><label class="btn" for="import">Recuperar copia</label><input id="import" class="sr" type="file" accept="application/json,.json"></div>
       ${sheet.incoming ? `<p class="alert">La copia tiene ${plural(Object.keys(sheet.incoming.sessions).length, 'asistencia', 'asistencias')} y ${plural(sheet.incoming.routines.length, 'rutina', 'rutinas')}. Va a reemplazar todo lo que tienes ahora.</p><button data-act="import-ok" data-id="">Reemplazar mis datos</button>` : ''}
       <h3>Sesión</h3><button data-act="logout" data-id="">Cerrar sesión</button>
@@ -505,11 +518,35 @@ const ACTIONS = {
   },
   async logout() {
     await data.flush();
-    if (data.pending.length) return toast('Hay cambios sin guardar. Espera a tener conexión para salir.');
+    if (data.dirty) return toast('Hay cambios sin guardar. Espera a tener conexión para salir.');
     await auth.logout();
-    leave();
+    leave('', true);
   },
-  'auth-mode'() { authMode = authMode === 'login' ? 'signup' : 'login'; render(); document.getElementById('name').focus(); },
+  'auth-mode'() { authMode = authMode === 'login' ? 'signup' : 'login'; render(); document.querySelector('#auth-form input').focus(); },
+  async 'reset-password'() {
+    const email = document.getElementById('email');
+    if (!email.value.trim() || !email.checkValidity()) {
+      document.getElementById('auth-error').textContent = 'Escribe tu correo y vuelve a tocar «Olvidé mi contraseña».';
+      return email.focus();
+    }
+    await auth.resetPassword(email.value);
+    toast('Si ese correo tiene cuenta, te llegará un enlace. Revisa también el spam.');
+  },
+  'move-data'(id) {
+    const old = oldProfiles(user.id).find((p) => p.id === id).state;
+    data.update((s) => {
+      if (!Object.keys(s.sessions).length) s.goal = old.goal;
+      for (const [d, x] of Object.entries(old.sessions)) {
+        const mine = s.sessions[d];
+        s.sessions[d] = mine ? { ...(mine.routineId ? mine : x), done: [...new Set([...mine.done, ...x.done])] } : x;
+      }
+      for (const k of ['routines', 'custom']) s[k].push(...old[k].filter((x) => !s[k].some((y) => y.id === x.id)));
+    });
+    markMoved(id);
+    render();
+    toast('Datos pasados a tu cuenta');
+  },
+  'skip-data'() { skipProfiles(user.id, oldProfiles(user.id).map((p) => p.id)); render(); },
 };
 
 document.addEventListener('click', (e) => {
@@ -554,16 +591,16 @@ document.addEventListener('submit', async (e) => {
   const button = f.querySelector('[type=submit]');
   button.disabled = true;
   try {
-    if (f.id === 'auth-form') enter(await auth[authMode === 'signup' ? 'register' : 'login'](f.elements.name.value, f.elements.password.value));
-    else if (f.id === 'delete-form') { await auth.remove(user.id, f.elements['del-pass'].value); leave('Cuenta borrada'); }
+    if (f.id === 'auth-form') enter(await auth[authMode === 'signup' ? 'register' : 'login'](Object.fromEntries(new FormData(f))));
+    else if (f.id === 'delete-form') { await auth.remove(user.id, f.elements['del-pass'].value); leave('Cuenta borrada', true); }
   } catch (err) {
     f.querySelector('.error').textContent = err.message;
   } finally { button.disabled = false; }
 });
 
 /* ---------- Arranque ---------- */
-function leave(message) {
-  data?.stop();
+function leave(message, forget = false) {
+  data?.stop({ forget });
   user = data = null;
   if ($sheet.open) closeSheet();
   Object.assign(ui, { tab: 'hoy', month: null, muscle: null, search: '', filter: '', history: 10 });
@@ -578,13 +615,17 @@ async function enter(u) {
   const d = new UserData(u.id, {
     onChange: () => { if (data === d) render(); },
     onError: (e) => { if (data === d) leave(e.message); },
-    onPending: (on) => {
-      if (on && !d.warned) toast('Sin conexión. Se guardará cuando vuelva; no cierres la app.');
+    onPending: (on, e) => {
+      if (on && !d.warned) toast(e.status ? e.message : isCloud ? 'Sin conexión. Quedó en este dispositivo y se sincronizará sola.' : 'Sin conexión. Se guardará cuando vuelva; no cierres la app.');
       else if (!on && d.warned) toast('Cambios guardados');
       d.warned = on;
     },
   });
-  try { await d.load(); } catch (e) { return failed(e); }
+  try { await d.load(); } catch (e) {
+    d.stop();
+    if (e.status === 401) return leave(e.message);
+    return failed(e);
+  }
   data = d; user = u;
   render();
 }
@@ -598,17 +639,15 @@ async function start() {
 $app.addEventListener('click', (e) => { if (e.target.id === 'retry') start(); });
 
 // Al volver a la app: refresca el día y trae cambios hechos en otro dispositivo.
-document.addEventListener('visibilitychange', async () => {
+document.addEventListener('visibilitychange', () => {
   if (document.hidden || !data) return;
-  const d = data;
-  if (!d.pending.length && !d.busy) {
-    try { await d.load(); } catch (e) { if (e.status === 401 && data === d) leave(e.message); return; }
-  }
-  if (data === d) render();
+  render();
+  data.refresh();
 });
-window.addEventListener('online', () => data?.flush());
-window.addEventListener('beforeunload', (e) => { if (data?.pending.length) e.preventDefault(); });
+window.addEventListener('online', () => data?.refresh());
+// En la nube los cambios pendientes quedan en el dispositivo; con el servidor propio se perderían al cerrar.
+window.addEventListener('beforeunload', (e) => { if (data?.dirty && !auth.cached) e.preventDefault(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-if (isDevice) navigator.storage?.persist?.();
+if (isCloud) navigator.storage?.persist?.();
 
 start();

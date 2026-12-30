@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Pega este archivo en la consola de Firebase: Firestore Database > Reglas > Publicar.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth.uid; }
+    function slot(n) { return /databases/$(db)/documents/cupos/$(n); }
+    function profile() { return /databases/$(db)/documents/usuarios/$(me()); }
+
+    // Cinco cupos numerados: ese es el máximo de cuentas. Cada cuenta ocupa uno solo.
+    match /cupos/{n} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && n in ['1', '2', '3', '4', '5']
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == me()
+        && !exists(profile())
+        && getAfter(profile()).data.cupo == n;
+      allow delete: if request.auth != null
+        && resource.data.uid == me()
+        && !existsAfter(profile());
+    }
+
+    // Los datos de cada persona: solo ella los lee y los cambia.
+    match /usuarios/{uid} {
+      function valid() {
+        return request.resource.data.keys().hasOnly(['cupo', 'data'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 900000;
+      }
+      allow get: if request.auth != null && uid == me();
+      allow create: if request.auth != null && uid == me() && valid()
+        && request.resource.data.cupo is string
+        && getAfter(slot(request.resource.data.cupo)).data.uid == me();
+      allow update: if request.auth != null && uid == me() && valid()
+        && request.resource.data.cupo == resource.data.cupo;
+      allow delete: if request.auth != null && uid == me()
+        && !existsAfter(slot(resource.data.cupo));
+    }
+  }
+}

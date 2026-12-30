@@ -20,22 +20,26 @@ La terminal muestra la dirección que hay que abrir en el celular. Windows puede
 
 ## Las dos formas de usarla
 
-| | Servidor (`npm start`) | GitHub Pages |
+| | GitHub Pages con Firebase | Servidor propio (`npm start`) |
 |---|---|---|
-| Dónde viven los datos | En la carpeta `data/` de este equipo | En el navegador de cada celular |
-| Misma cuenta en varios dispositivos | Sí | No, cada dispositivo tiene sus cuentas |
-| Funciona fuera de casa | Solo si lo alojas en internet | Sí, incluso sin conexión |
-| Qué protege la contraseña | El acceso a los datos en el servidor | Solo separa los perfiles: quien maneje el dispositivo podría leer los datos |
+| Dónde viven los datos | En tu proyecto de Firebase, con copia en cada dispositivo | En la carpeta `data/` de este equipo |
+| Se entra con | Correo y contraseña | Usuario y contraseña |
+| Misma cuenta en varios dispositivos | Sí | Sí, en la misma red |
+| Funciona fuera de casa | Sí, y sin conexión tras abrirla una vez | Solo si lo alojas en internet |
 
-GitHub Pages solo entrega archivos, no guarda datos. Por eso ahí cada celular guarda lo suyo.
+Las cuentas de un modo no existen en el otro. Los datos se pueden pasar con la copia de seguridad.
 
-### Publicar en GitHub Pages
+### GitHub Pages con Firebase
 
-1. Sube este proyecto a un repositorio de GitHub. La carpeta `data/` queda fuera por el `.gitignore`.
-2. En el repositorio: **Settings → Pages → Deploy from a branch**, rama `main`, carpeta `/docs`.
-3. Abre la dirección que te da GitHub y usa «Agregar a pantalla de inicio» en el celular.
+La página se publica desde la carpeta `/docs` de la rama `main`. En la consola de Firebase hace falta:
 
-La página es pública, aunque los datos de cada quien no salen de su navegador. Descarga una copia de seguridad de vez en cuando desde tu nombre, arriba a la derecha.
+1. **Authentication**: activar «Correo electrónico/contraseña».
+2. **Firestore Database**: crear la base en modo de producción.
+3. **Firestore Database → Reglas**: pegar el contenido de `firestore.rules` y publicar.
+
+Para usar otro proyecto, cambia `PROJECT` y `API_KEY` en `docs/js/cloud.js`. La clave de API es pública por diseño; lo que protege los datos son las reglas: cada persona solo lee y cambia lo suyo, y hay 5 cupos.
+
+Cuando estén creadas todas las cuentas, conviene desactivar el registro en **Authentication → Configuración → Acciones del usuario**, para que nadie más ocupe un cupo.
 
 ### Alojar el servidor en internet
 
@@ -64,6 +68,7 @@ npm run usuarios borrar Ana
 
 ## Estructura
 
-- `docs/`: la app (HTML, CSS y JavaScript, sin compilación). `logic.js` tiene los cálculos, `store.js` el guardado y `app.js` las pantallas.
+- `docs/`: la app (HTML, CSS y JavaScript, sin compilación). `logic.js` tiene los cálculos, `store.js` la sincronización, `cloud.js` la conexión con Firebase y `app.js` las pantallas.
+- `firestore.rules`: reglas de seguridad de la base de datos.
 - `server/`: servidor y cuentas.
 - `test/`: pruebas, con `npm test`.
